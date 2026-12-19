@@ -14,6 +14,7 @@ public class PlayerController2D : MonoBehaviour
     private Rigidbody2D rb;
     private bool isGrounded;
     private float facingDirection = 1f;
+    private float jumpBuffer = 0f;
 
     void Start()
     {
@@ -23,21 +24,24 @@ public class PlayerController2D : MonoBehaviour
     void Update()
     {
         float move = Input.GetAxisRaw("Horizontal");
+        if (move == 0f) move = TouchInput3.Horizontal;
         rb.linearVelocity = new Vector2(move * moveSpeed, rb.linearVelocity.y);
 
         isGrounded = Physics2D.OverlapCircle(groundCheck.position, groundCheckRadius, groundLayer);
 
-        if (isGrounded && Input.GetKeyDown(KeyCode.Space))
+        if (Input.GetKeyDown(KeyCode.Space) || TouchInput3.jumpDown) jumpBuffer = 0.2f;
+        TouchInput3.jumpDown = false;
+        jumpBuffer -= Time.deltaTime;
 
+        if (isGrounded && jumpBuffer > 0f)
         {
-            if (Mathf.Abs(move) > 0.01f) Debug.Log("Move input detected: " + move);
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+            jumpBuffer = 0f;
         }
 
         animator.SetBool("IsJumping", !isGrounded);
         animator.SetFloat("Speed", Mathf.Abs(move));
 
-        
         if (move > 0) facingDirection = 1f;
         else if (move < 0) facingDirection = -1f;
 
@@ -46,10 +50,9 @@ public class PlayerController2D : MonoBehaviour
         Vector3 scale = visualRoot.localScale;
         scale.x = -facingDirection * Mathf.Abs(scale.x);
         Vector3 visualPos = visualRoot.localPosition;
-        visualPos.y = inverted ? 0.3f : 0f;  // подберите число под вашу модель
+        visualPos.y = inverted ? 0.3f : 0f;
         visualRoot.localPosition = visualPos;
         scale.y = inverted ? -Mathf.Abs(scale.y) : Mathf.Abs(scale.y);
         visualRoot.localScale = scale;
-       
     }
 }

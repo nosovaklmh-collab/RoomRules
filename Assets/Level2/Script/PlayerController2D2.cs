@@ -14,6 +14,7 @@ public class PlayerController2D2 : MonoBehaviour
     private Rigidbody2D rb;
     private bool isGrounded;
     private float facingDirection = 1f;
+    private float jumpBuffer = 0f;
 
     void Start()
     {
@@ -23,13 +24,19 @@ public class PlayerController2D2 : MonoBehaviour
     void Update()
     {
         float move = Input.GetAxisRaw("Horizontal");
+        if (move == 0f) move = TouchInput3.Horizontal;
         rb.linearVelocity = new Vector2(move * moveSpeed, rb.linearVelocity.y);
 
         isGrounded = Physics2D.OverlapCircle(groundCheck.position, groundCheckRadius, groundLayer);
 
-        if (isGrounded && Input.GetKeyDown(KeyCode.Space))
+        if (Input.GetKeyDown(KeyCode.Space) || TouchInput3.jumpDown) jumpBuffer = 0.2f;
+        TouchInput3.jumpDown = false;
+        jumpBuffer -= Time.deltaTime;
+
+        if (isGrounded && jumpBuffer > 0f)
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+            jumpBuffer = 0f;
         }
 
         animator.SetBool("IsJumping", !isGrounded);
@@ -46,7 +53,7 @@ public class PlayerController2D2 : MonoBehaviour
         visualRoot.localScale = scale;
 
         Vector3 visualPos = visualRoot.localPosition;
-        visualPos.y = inverted ? /* ваше подобранное число */ 0.2f : 0f;
+        visualPos.y = inverted ? 0.2f : 0f;
         visualRoot.localPosition = visualPos;
     }
 }

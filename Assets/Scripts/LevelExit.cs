@@ -1,25 +1,17 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class LevelExit : MonoBehaviour
 {
     public string nextSceneName = "Level2";
+    private bool used = false;
 
     void OnTriggerEnter2D(Collider2D other)
     {
+        if (used) return;
         if (other.CompareTag("Physical"))
         {
-            SceneManager.LoadScene(nextSceneName);
+            used = true;
+            SceneFader3.Load(nextSceneName);
         }
-        void OnTriggerEnter2D(Collider2D other)
-        {
-            Debug.Log("Door triggered by: " + other.name + ", tag: " + other.tag);
-            if (other.CompareTag("Physical"))
-            {
-                Debug.Log("Loading next scene: " + nextSceneName);
-                SceneManager.LoadScene(nextSceneName);
-            }
-        }
-
     }
 }

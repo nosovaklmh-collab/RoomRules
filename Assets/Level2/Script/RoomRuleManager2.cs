@@ -29,7 +29,7 @@ public class RoomRuleManager2 : MonoBehaviour
 
         if (modeText != null)
         {
-            modeText.text = (currentMode == GravityMode2.Low) ? "Лёгкая гравитация 🪶" : "Обычная гравитация";
+            modeText.text = (currentMode == GravityMode2.Low) ? "Лёгкая гравитация" : "Обычная гравитация";
         }
     }
 }
