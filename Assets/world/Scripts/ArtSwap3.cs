@@ -11,6 +11,7 @@ public class ArtSwap3 : MonoBehaviour
     const float PlatformHeight = 1.1f;   // толщина парящей платформы
     const float LeverHeight = 1.3f;      // высота рычага
     const float PortalMinHeight = 2.2f;  // минимальная высота портала-двери
+    const bool EnemyFacesRight = true;   // если голем смотрит не в ту сторону, поставь false
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Hook()
@@ -29,7 +30,7 @@ public class ArtSwap3 : MonoBehaviour
         new GameObject("ArtSwap3").AddComponent<ArtSwap3>();
     }
 
-    Sprite groundSp, platformSp, boxSp, portalSp, leverSp, spikesSp;
+    Sprite groundSp, platformSp, boxSp, portalSp, leverSp, spikesSp, enemySp;
     List<SpriteRenderer> levers = new List<SpriteRenderer>();
     List<Transform> portals = new List<Transform>();
     List<Vector3> portalBase = new List<Vector3>();
@@ -47,6 +48,7 @@ public class ArtSwap3 : MonoBehaviour
         SwapColliders();
         SwapDoorsAndLevers();
         SwapSpikes();
+        SwapEnemies();
     }
 
     // ---------------- загрузка картинок ----------------
@@ -83,6 +85,9 @@ public class ArtSwap3 : MonoBehaviour
 
         t = Tex("spikes");
         if (t != null) spikesSp = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f);
+
+        t = Tex("enemy");
+        if (t != null) enemySp = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), 100f);
     }
 
     // ---------------- помощники ----------------
@@ -146,6 +151,17 @@ public class ArtSwap3 : MonoBehaviour
         return sr;
     }
 
+    bool HasAncestorIn(Transform t, List<Transform> list)
+    {
+        Transform p = t.parent;
+        while (p != null)
+        {
+            if (list.Contains(p)) return true;
+            p = p.parent;
+        }
+        return false;
+    }
+
     // ---------------- пол, стены, платформы, ящики ----------------
 
     void SwapColliders()
@@ -165,6 +181,7 @@ public class ArtSwap3 : MonoBehaviour
 
             Bounds b = c.bounds;
             if (b.size.x < 0.05f || b.size.y < 0.05f) continue;
+            if (b.size.x > 150f || b.size.y > 60f) continue;   // огромные объекты не трогаем, чтобы Unity не зависала
 
             // --- ящик ---
             if (go.CompareTag("Physical"))
@@ -178,7 +195,7 @@ public class ArtSwap3 : MonoBehaviour
                 continue;
             }
 
-                       // меняем только то, что реально нарисовано, и не двигается само
+            // меняем только то, что реально нарисовано, и не двигается само
             if (c.GetComponentInChildren<Renderer>() == null) continue;
             if (n.Contains("lever") || n.StartsWith("door") || n.Contains("button") || n.Contains("zone") || n.Contains("check")) continue;
             if (c.attachedRigidbody != null && c.attachedRigidbody.bodyType == RigidbodyType2D.Dynamic) continue;
@@ -213,7 +230,7 @@ public class ArtSwap3 : MonoBehaviour
 
     // ---------------- дверь-портал и рычаг ----------------
 
-        void SwapDoorsAndLevers()
+    void SwapDoorsAndLevers()
     {
         Transform[] all = Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
         List<Transform> doors = new List<Transform>();
@@ -285,17 +302,6 @@ public class ArtSwap3 : MonoBehaviour
         }
     }
 
-    bool HasAncestorIn(Transform t, List<Transform> list)
-    {
-        Transform p = t.parent;
-        while (p != null)
-        {
-            if (list.Contains(p)) return true;
-            p = p.parent;
-        }
-        return false;
-    }
-
     // ---------------- шипы ----------------
 
     void SwapSpikes()
@@ -318,6 +324,36 @@ public class ArtSwap3 : MonoBehaviour
         }
     }
 
+    // ---------------- враг-голем ----------------
+
+    void SwapEnemies()
+    {
+        if (enemySp == null) return;
+        Enemy3[] all = Object.FindObjectsByType<Enemy3>(FindObjectsSortMode.None);
+        float aspect = enemySp.bounds.size.x / enemySp.bounds.size.y;
+
+        foreach (Enemy3 e in all)
+        {
+            Collider2D c = e.GetComponent<Collider2D>();
+            Bounds b;
+            if (c != null) b = c.bounds;
+            else if (!RendBounds(e.transform, out b)) continue;
+
+            float h = Mathf.Clamp(b.size.y * 1.15f, 0.9f, 1.6f);
+            float w = h * aspect;
+
+            HideRenderers(e.gameObject);
+            SpriteRenderer sr = Skin("Skin_Enemy", enemySp, e.transform,
+                new Vector3(b.center.x, b.min.y + h / 2f, e.transform.position.z),
+                4, SpriteDrawMode.Simple, new Vector2(w, h));
+
+            EnemyAnim3 anim = sr.gameObject.AddComponent<EnemyAnim3>();
+            anim.sr = sr;
+            anim.target = e.transform;
+            anim.facesRight = EnemyFacesRight;
+        }
+    }
+
     // ---------------- анимация ----------------
 
     void Update()
@@ -336,5 +372,49 @@ public class ArtSwap3 : MonoBehaviour
             Vector3 b = portalBase[i];
             portals[i].localScale = new Vector3(b.x * k, b.y * k, 1f);
         }
+    }
+}
+
+// оживляет голема: поворачивает по направлению движения, «пружинит» при ходьбе, краснеет рядом с игроком
+public class EnemyAnim3 : MonoBehaviour
+{
+    public SpriteRenderer sr;
+    public Transform target;
+    public bool facesRight = true;
+
+    Vector3 last;
+    Vector3 baseScale;
+    float phase;
+    Transform player;
+    float anger = 0f;
+
+    void Start()
+    {
+        baseScale = transform.localScale;
+        last = target.position;
+        PlayerLives3 pl = Object.FindFirstObjectByType<PlayerLives3>();
+        if (pl != null) player = pl.transform;
+    }
+
+    void LateUpdate()
+    {
+        if (sr == null || target == null) return;
+
+        float dx = target.position.x - last.x;
+        last = target.position;
+        float dt = Mathf.Max(Time.deltaTime, 0.0001f);
+        float speed = Mathf.Abs(dx) / dt;
+
+        if (Mathf.Abs(dx) > 0.0005f)
+            sr.flipX = facesRight ? dx < 0f : dx > 0f;
+
+        phase += dt * (5f + speed * 2f);
+        float k = Mathf.Sin(phase) * 0.05f * Mathf.Clamp01(speed);
+        transform.localScale = new Vector3(baseScale.x * (1f - k * 0.5f), baseScale.y * (1f + k), baseScale.z);
+
+        float want = 0f;
+        if (player != null && Vector2.Distance(player.position, target.position) < 5f) want = 1f;
+        anger = Mathf.MoveTowards(anger, want, dt * 3f);
+        sr.color = Color.Lerp(Color.white, new Color(1f, 0.6f, 0.55f, 1f), anger);
     }
 }
